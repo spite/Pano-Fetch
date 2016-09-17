@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+	<title>Google Street View Panorama Fetcher</title>
+	<style>
+		*{
+			margin: 0;
+			padding: 0;
+			box-sizing: border-box;
+			font-family: sans-serif;
+			font-size: 11px;
+		}
+		body {
+			min-width: 210px;
+			overflow-x: hidden;
+			padding: 10px;
+		}
+		#links{ list-style-type: none; position: absolute; top: 50px; left: 10px; right: 10px;}
+		#links li{ float: left; width: 20%;}
+		#links li a{ width: 100%; text-align:  center}
+		#download{ opacity: 0; -webkit-transition: opacity 250ms ease-out; pointer-events: none; text-align: center; margin-bottom: 1em;position: absolute; top: 90px; left: 10px; right: 10px;}
+		#downloadPanel{ opacity: 0; display: none; -webkit-transition: opacity 250ms ease-out; margin-bottom: 1em; height: 110px;}
+		#errorPanel{ opacity: 0; display: none; -webkit-transition: opacity 250ms ease-out; pointer-events: none; height: 100px;}
+		h1{ margin-bottom: 1em;}
+		#preloader{
+			pointer-events: none;
+			width: 200px;
+			height: 36px;
+			position: absolute;
+			background-color: rgba(255,255,255,0.8);
+			border-radius: 3px;
+			-webkit-transition: opacity 1s ease-out;
+			-moz-transition: opacity 1s ease-out;
+			-o-transition: opacity 1s ease-out;
+			position: absolute; top: 90px; left: 10px; right: 10px;
+		}
+		#bar{
+			pointer-events: none;
+			height: 30px;
+			position: absolute;
+			left: 0;
+			top: 0;
+			background-color: rgba(0,0,0,0.8);
+			border-radius: 3px;
+		}
+		.error{ color: #b70000; font-weight: bold;}
+		#done, #preparing{ opacity: 0; -webkit-transition: opacity 250ms ease-out;position: absolute; top: 100px; left: 10px; right: 10px; text-align:  center}
+		a{ color: #444;}
+		a:hover{ color: #222;}
+		#top{ position: absolute; left: 10px; top: 10px; right: 10px; }
+	</style>
+	<link rel="stylesheet" href="buttons.css" type="text/css" media="screen" title="no title" charset="utf-8">
+	<script src="https://maps.google.com/maps/api/js?sensor=false"></script>
+	<script src="libs/PanomNom.min.js"></script>
+	<script src="libs/canvas-toBlob.min.js"></script>
+	<script src="popup.js"></script>
+</head>
+<body>
+	<div id="downloadPanel" >
+		<div id="top" >
+			<h1>Street View Panorama Fetcher</h1>
+			<p>Please select a size to download</p>
+		</div>
+		<ul id="links"></ul>
+		<div id="preloader" >
+			<div id="bar" ></div>
+		</div>
+		<p id="preparing" >Preparing download...</p>
+		<p id="done" >Done</p>
+		<!--<a class="button" href="#" id="download">Download image</a>-->
+	</div>
+	<div id="errorPanel" >
+		<p class="error">Couldn't find a panorama :(</p><br/>
+		<p>Please make sure you're using the latest Google Maps version, and that you have a Street View panorama opened in your browser.</p>
+	</div>
+	<p>Jaume Sanchez <a class="external" href="http://www.twitter.com/thespite" >@thespite</a><br/><a class="external" href="http://www.clicktorelease.com">www.clicktorelease.com</a>.</p>
+</body>
+</html>
+
