@@ -50,7 +50,7 @@ function getId( url ) {
 
 function check() {
 
-	chrome.tabs.query( { active: true },function(tabs){
+	chrome.tabs.query( { active: true, currentWindow: true },function(tabs){
 		var id = getId( tabs[ 0 ].url );
 		currentPanoId = id;
 		if( id ) {
