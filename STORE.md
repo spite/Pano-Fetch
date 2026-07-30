@@ -100,7 +100,11 @@ URL, but only on the user's device and only to find a panorama identifier. It
 is never transmitted or stored off-device, so it is not collected data.
 
 A privacy policy URL is required by the dashboard even when nothing is
-collected. A short page stating the above is enough.
+collected. [PRIVACY.md](PRIVACY.md) is the text; it needs a public home, since
+this repository is private and GitHub Pages will not serve it. The simplest
+option is a page in the public spite.github.io repository, giving a URL like
+https://spite.github.io/pano-fetch/privacy.html — the URL must stay reachable
+for as long as the extension is listed.
 
 ---
 
