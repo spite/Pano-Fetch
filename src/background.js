@@ -1,10 +1,13 @@
 // MV3 service worker.
 //
-// Two constraints shape this file. A service worker has no DOM, so it cannot
-// stitch tiles onto a canvas or mint a blob URL — that work happens in an
-// offscreen document. And the worker is torn down when idle, so nothing may be
-// kept in a module-level variable across events; the detected panorama lives in
-// chrome.storage.session instead.
+// A service worker has no DOM, so it cannot stitch tiles onto a canvas or mint
+// a blob URL — that work happens in an offscreen document.
+//
+// The worker is also torn down when idle, so nothing may be kept in a
+// module-level variable across events. Rather than cache the detected panorama
+// somewhere that survives, it is read back from the active tab's URL whenever
+// it is needed: that is the authoritative answer anyway, and it avoids storing
+// anything at all.
 
 import { parsePanoURL } from "./libs/PanomNom.module.js";
 
@@ -26,36 +29,31 @@ function readPano(url) {
   }
 }
 
-async function setPano(pano) {
-  await chrome.storage.session.set({ pano });
+async function activePano() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return readPano(tab?.url);
+}
+
+async function refreshIcon() {
+  const pano = await activePano();
   await chrome.action.setIcon({
     path: pano ? "assets/icon.png" : "assets/appDisabledIcon.png",
   });
 }
 
-async function getPano() {
-  const { pano } = await chrome.storage.session.get("pano");
-  return pano ?? null;
-}
-
-async function checkActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  await setPano(readPano(tab?.url));
-}
-
-chrome.tabs.onActivated.addListener(() => checkActiveTab());
+chrome.tabs.onActivated.addListener(() => refreshIcon());
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   // Background tabs navigating say nothing about the icon we should be showing.
   if (!tab.active) return;
-  if (info.url || info.status === "complete") checkActiveTab();
+  if (info.url || info.status === "complete") refreshIcon();
 });
 chrome.windows.onFocusChanged.addListener((windowId) => {
   // Focus leaving Chrome entirely should not blank the icon.
-  if (windowId !== chrome.windows.WINDOW_ID_NONE) checkActiveTab();
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) refreshIcon();
 });
 // The worker may start cold, after the tab it needs to describe already exists.
-chrome.runtime.onStartup.addListener(() => checkActiveTab());
-chrome.runtime.onInstalled.addListener(() => checkActiveTab());
+chrome.runtime.onStartup.addListener(() => refreshIcon());
+chrome.runtime.onInstalled.addListener(() => refreshIcon());
 
 // --- offscreen document ----------------------------------------------------
 
@@ -114,7 +112,7 @@ function tellPopup(message) {
 }
 
 async function startDownload(zoom) {
-  const pano = await getPano();
+  const pano = await activePano();
   if (!pano) {
     tellPopup({ type: "error", message: "No panorama in the current tab." });
     return;
@@ -152,7 +150,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   switch (message?.type) {
     case "getState":
-      getPano().then((pano) => sendResponse({ pano }));
+      activePano().then((pano) => sendResponse({ pano }));
       return true;
 
     case "download":
@@ -173,4 +171,4 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-checkActiveTab();
+refreshIcon();

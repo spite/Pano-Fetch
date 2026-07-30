@@ -12,12 +12,12 @@
   "permissions": [
     "tabs",
     "downloads",
-    "offscreen",
-    "storage"
+    "offscreen"
   ],
   "host_permissions": [
-    "https://*.google.com/*",
-    "https://*.ggpht.com/*",
+    "https://www.google.com/maps/photometa/*",
+    "https://geo0.ggpht.com/*",
+    "https://lh3.ggpht.com/*",
     "https://*.googleusercontent.com/*"
   ],
   "background": {

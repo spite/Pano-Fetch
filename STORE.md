@@ -60,21 +60,16 @@ browser chrome is from an older Chrome.
 > offscreen document, with the BLOBS reason, to stitch the tiles and produce the
 > image file, which is then passed to the downloads API.
 
-## storage
-
-> chrome.storage.session records which panorama the active tab is showing, so
-> the popup still shows the correct state after the service worker has been
-> suspended and restarted. It holds only the panorama identifier derived from
-> the tab URL. Nothing is written to disk, and nothing survives closing the
-> browser.
-
 ## Host permissions
 
 > Panorama metadata and image tiles are fetched directly from Google's servers.
-> www.google.com returns the metadata describing a panorama's dimensions and
-> tile layout; ggpht.com and googleusercontent.com serve the individual image
-> tiles that are stitched into the final picture. These requests are made only
-> for the panorama the user has explicitly asked to download.
+> www.google.com/maps/photometa returns the metadata describing a panorama's
+> dimensions and tile layout; geo0.ggpht.com and lh3.ggpht.com serve Street View
+> and photo sphere tiles. googleusercontent.com is needed for newer photo
+> spheres, whose tiles are served from a media address that appears in the Google
+> Maps page URL and is only known at the moment of the request, so it cannot be
+> narrowed to a fixed subdomain. These requests are made only for the panorama
+> the user has explicitly asked to download.
 
 ## Remote code
 

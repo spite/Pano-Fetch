@@ -17,10 +17,8 @@ is showing a Google Street View panorama or photo sphere, and to extract the
 panorama's identifier. This happens entirely on your own computer. The URL is
 never sent anywhere, and it is not written to disk.
 
-The identifier of the panorama in the current tab is held in
-`chrome.storage.session` so the extension still knows what you are looking at
-after Chrome suspends it in the background. That storage is cleared when you
-close the browser.
+The extension stores nothing at all. The panorama identifier is worked out
+from the tab's URL each time it is needed, rather than being kept anywhere.
 
 The extension does not read or modify the contents of any page, and it does not
 inject scripts into pages.
@@ -46,7 +44,6 @@ feature. It is not uploaded anywhere.
 - **tabs** — read the active tab's URL to detect a panorama
 - **downloads** — save the finished image to your Downloads folder
 - **offscreen** — assemble the image, which a Manifest V3 service worker cannot do
-- **storage** — remember the current panorama while the browser is open
 - **host permissions** for Google's panorama and tile servers — fetch the imagery
 
 ## Changes
