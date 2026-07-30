@@ -1,33 +1,34 @@
 {
   "manifest_version": 3,
-
   "name": "Pano fetch",
   "short_name": "Pano fetch",
   "description": "Street View panorama fetcher.",
   "version": "2.0",
-
   "icons": {
     "16": "assets/icon16.png",
     "48": "assets/icon48.png",
     "128": "assets/icon128.png"
   },
-
-  "permissions": ["tabs", "downloads", "offscreen", "storage"],
-
+  "permissions": [
+    "tabs",
+    "downloads",
+    "offscreen",
+    "storage"
+  ],
   "host_permissions": [
     "https://*.google.com/*",
     "https://*.ggpht.com/*",
     "https://*.googleusercontent.com/*",
     "https://*.googleapis.com/*"
   ],
-
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
-
   "action": {
     "default_icon": "assets/icon.png",
-    "default_popup": "popup.html"
-  }
+    "default_popup": "popup.html",
+    "default_title": "Download this Street View panorama"
+  },
+  "minimum_chrome_version": "116"
 }

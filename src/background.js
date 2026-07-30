@@ -9,6 +9,9 @@
 import { parsePanoURL } from "./libs/PanomNom.module.js";
 
 const OFFSCREEN_PATH = "offscreen.html";
+const OFFSCREEN_READY_TIMEOUT = 3000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- detecting a panorama in the current tab -------------------------------
 
@@ -42,9 +45,14 @@ async function checkActiveTab() {
 
 chrome.tabs.onActivated.addListener(() => checkActiveTab());
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  // Background tabs navigating say nothing about the icon we should be showing.
+  if (!tab.active) return;
   if (info.url || info.status === "complete") checkActiveTab();
 });
-chrome.windows.onFocusChanged.addListener(() => checkActiveTab());
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  // Focus leaving Chrome entirely should not blank the icon.
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) checkActiveTab();
+});
 // The worker may start cold, after the tab it needs to describe already exists.
 chrome.runtime.onStartup.addListener(() => checkActiveTab());
 chrome.runtime.onInstalled.addListener(() => checkActiveTab());
@@ -52,6 +60,7 @@ chrome.runtime.onInstalled.addListener(() => checkActiveTab());
 // --- offscreen document ----------------------------------------------------
 
 let creating = null;
+let readyResolvers = [];
 
 async function hasOffscreen() {
   // getContexts is Chrome 116+; fall back to the older probe.
@@ -66,6 +75,10 @@ async function hasOffscreen() {
 
 async function ensureOffscreen() {
   if (await hasOffscreen()) return;
+
+  // createDocument resolves once the document loads, but the job message is
+  // only safe to send once its listener is installed. The document says so.
+  const ready = new Promise((resolve) => readyResolvers.push(resolve));
 
   // Concurrent calls must not both try to create it.
   if (!creating) {
@@ -85,26 +98,52 @@ async function ensureOffscreen() {
       });
   }
   await creating;
+
+  // Don't hang forever if the signal never arrives.
+  await Promise.race([ready, sleep(OFFSCREEN_READY_TIMEOUT)]);
 }
 
 // --- messaging -------------------------------------------------------------
 
-function relayToPopup(message) {
-  // The popup is often closed. Nobody listening is not an error.
+// sendMessage reaches every other extension context, so anything the offscreen
+// document sends already arrives at the popup. Only messages that originate
+// here need sending on.
+function tellPopup(message) {
+  // The popup is usually closed. Nobody listening is not an error.
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 
 async function startDownload(zoom) {
   const pano = await getPano();
   if (!pano) {
-    relayToPopup({ type: "error", message: "No panorama in the current tab." });
+    tellPopup({ type: "error", message: "No panorama in the current tab." });
     return;
   }
 
   await ensureOffscreen();
-  relayToPopup({ type: "start" });
+  tellPopup({ type: "start" });
 
-  chrome.runtime.sendMessage({ target: "offscreen", type: "load", pano, zoom });
+  chrome.runtime
+    .sendMessage({ target: "offscreen", type: "load", pano, zoom })
+    .catch(() => {
+      tellPopup({
+        type: "error",
+        message: "Could not start the download. Try again.",
+      });
+    });
+}
+
+async function saveResult({ url, filename }) {
+  tellPopup({ type: "preparingDownload" });
+  try {
+    await chrome.downloads.download({ url, filename });
+    tellPopup({ type: "done" });
+  } catch (e) {
+    tellPopup({ type: "error", message: e.message });
+  }
+  // The blob is not revoked here. download() resolves when the download starts,
+  // not when it finishes, and revoking a blob URL still being read can abort it.
+  // The offscreen document releases it when the next panorama is loaded.
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -120,29 +159,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       startDownload(message.zoom);
       return false;
 
-    case "progress":
-      relayToPopup(message);
+    case "offscreenReady":
+      readyResolvers.splice(0).forEach((resolve) => resolve());
       return false;
 
     case "result":
-      relayToPopup({ type: "preparingDownload" });
-      chrome.downloads
-        .download({ url: message.url, filename: message.filename })
-        .then(() => relayToPopup({ type: "done" }))
-        .catch((e) => relayToPopup({ type: "error", message: e.message }))
-        .finally(() => {
-          // Free the blob once the download has been handed off.
-          chrome.runtime
-            .sendMessage({ target: "offscreen", type: "revoke", url: message.url })
-            .catch(() => {});
-        });
-      return false;
-
-    case "error":
-      relayToPopup(message);
+      saveResult(message);
       return false;
   }
 
+  // progress and error are sent by the offscreen document and reach the popup
+  // directly; relaying them here would deliver each one twice.
   return false;
 });
 

@@ -57,29 +57,55 @@ function toBlob(canvas) {
   });
 }
 
+// The blob URL of the previous panorama. It is released when the next one
+// starts rather than when its download begins: chrome.downloads.download
+// resolves as soon as the download starts, and revoking a blob URL that is
+// still being read can abort it.
+let lastObjectURL = null;
+
+// A second click while one panorama is still downloading would interleave
+// progress reports and waste requests against a rate-limited endpoint.
+let busy = false;
+
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.target !== "offscreen") return false;
+  if (message.type !== "load") return false;
 
-  if (message.type === "revoke") {
-    URL.revokeObjectURL(message.url);
+  if (busy) {
+    send({
+      type: "error",
+      message: "Already downloading a panorama. Wait for it to finish.",
+    });
     return false;
   }
 
-  if (message.type === "load") {
-    (async () => {
-      try {
-        const canvas = await load(message.pano, message.zoom);
-        const blob = await toBlob(canvas);
-        send({
-          type: "result",
-          url: URL.createObjectURL(blob),
-          filename: `panorama-${message.pano.id}-${message.zoom}.png`,
-        });
-      } catch (e) {
-        send({ type: "error", message: friendlyError(e), code: e?.code });
+  (async () => {
+    busy = true;
+    try {
+      if (lastObjectURL) {
+        URL.revokeObjectURL(lastObjectURL);
+        lastObjectURL = null;
       }
-    })();
-  }
+
+      const canvas = await load(message.pano, message.zoom);
+      const blob = await toBlob(canvas);
+      lastObjectURL = URL.createObjectURL(blob);
+
+      send({
+        type: "result",
+        url: lastObjectURL,
+        filename: `panorama-${message.pano.id}-${message.zoom}.png`,
+      });
+    } catch (e) {
+      send({ type: "error", message: friendlyError(e), code: e?.code });
+    } finally {
+      busy = false;
+    }
+  })();
 
   return false;
 });
+
+// The service worker waits for this before sending a job: createDocument can
+// resolve before this listener is installed.
+send({ type: "offscreenReady" });
