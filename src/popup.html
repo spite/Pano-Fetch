@@ -50,10 +50,7 @@
 		#top{ position: absolute; left: 10px; top: 10px; right: 10px; }
 	</style>
 	<link rel="stylesheet" href="buttons.css" type="text/css" media="screen" title="no title" charset="utf-8">
-	<script src="https://maps.google.com/maps/api/js?sensor=false"></script>
-	<script src="libs/PanomNom.min.js"></script>
-	<script src="libs/canvas-toBlob.min.js"></script>
-	<script src="popup.js"></script>
+	<script src="popup.js" defer></script>
 </head>
 <body>
 	<div id="downloadPanel" >
@@ -70,7 +67,7 @@
 		<!--<a class="button" href="#" id="download">Download image</a>-->
 	</div>
 	<div id="errorPanel" >
-		<p class="error">Couldn't find a panorama :(</p><br/>
+		<p class="error" id="errorText">Couldn't find a panorama :(</p><br/>
 		<p>Please make sure you're using the latest Google Maps version, and that you have a Street View panorama opened in your browser.</p>
 	</div>
 	<p>Jaume Sanchez <a class="external" href="http://www.twitter.com/thespite" >@thespite</a><br/><a class="external" href="http://www.clicktorelease.com">www.clicktorelease.com</a>.</p>
