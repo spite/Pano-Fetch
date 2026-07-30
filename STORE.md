@@ -94,12 +94,14 @@ Note on the "web history" category: the extension does read the active tab's
 URL, but only on the user's device and only to find a panorama identifier. It
 is never transmitted or stored off-device, so it is not collected data.
 
-A privacy policy URL is required by the dashboard even when nothing is
-collected. [PRIVACY.md](PRIVACY.md) is the text; it needs a public home, since
-this repository is private and GitHub Pages will not serve it. The simplest
-option is a page in the public spite.github.io repository, giving a URL like
-https://spite.github.io/pano-fetch/privacy.html — the URL must stay reachable
-for as long as the extension is listed.
+**Privacy policy URL:**
+
+> https://spite.github.io/pano-fetch/privacy.html
+
+[PRIVACY.md](PRIVACY.md) is the source text; the published page lives in the
+spite.github.io repository, because this one is private and Pages will not serve
+it. Keep the two in step, and keep the URL reachable for as long as the
+extension is listed — a dead policy link is grounds for removal.
 
 ---
 
