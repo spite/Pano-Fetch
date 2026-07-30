@@ -7,6 +7,15 @@ Just go to maps.google.com, find a street view that you want to download and cli
 
 Chrome 116 or later (Manifest V3, offscreen documents).
 
+## Packaging a release
+
+```bash
+bash tools/package.sh
+```
+
+Writes `archive/Pano-Fetch-<version>.zip` for the Chrome Web Store. See
+[STORE.md](STORE.md) for the listing text and permission justifications.
+
 ## Install from source
 
 Load `src/` as an unpacked extension from `chrome://extensions` with Developer
