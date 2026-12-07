@@ -17,6 +17,13 @@ if [ -e "$OUT" ]; then
   exit 1
 fi
 
+# Ship exactly what is committed: refuse uncommitted edits and untracked files under src/.
+if [ -n "$(git status --porcelain -- src)" ]; then
+  echo "error: src/ has uncommitted or untracked changes:" >&2
+  git status --short -- src >&2
+  exit 1
+fi
+
 mkdir -p archive
 
 python3 - "$OUT" <<'PY'
@@ -34,7 +41,12 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
                 continue
             path = os.path.join(dirpath, name)
             # Paths are relative to src/, so manifest.json lands at the root.
-            z.write(path, os.path.relpath(path, root))
+            # A fixed timestamp makes the same source produce the same bytes.
+            info = zipfile.ZipInfo(os.path.relpath(path, root).replace(os.sep, "/"), date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            with open(path, "rb") as f:
+                z.writestr(info, f.read())
 
 with zipfile.ZipFile(out) as z:
     names = z.namelist()
