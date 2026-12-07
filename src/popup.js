@@ -4,94 +4,105 @@
 // .getBackgroundPage() does not exist, and the service worker may not even be
 // running. State comes over messaging instead.
 
-let preloader, bar, downloadPanel, errorPanel, errorText, preparing, done;
+const $ = (id) => document.getElementById(id);
+let buttons = [];
 
-function setProgress(progress) {
-  showProgress(true);
-  bar.style.width = ((preloader.clientWidth - 6) * progress) / 100 + "px";
+function setStatus(text, kind = "") {
+  const status = $("status");
+  status.textContent = text;
+  status.className = kind;
 }
 
-function showProgress(show) {
-  preloader.style.opacity = show ? 1 : 0;
-  preloader.style.display = show ? "block" : "none";
+// Determinate while tiles download; indeterminate while the image is encoded and saved.
+function setProgress(value) {
+  const track = $("track");
+  track.hidden = value === null;
+  track.classList.toggle("indeterminate", value === "busy");
+  if (typeof value === "number") {
+    $("bar").style.width = `${value}%`;
+    track.setAttribute("aria-valuenow", Math.round(value));
+  } else {
+    $("bar").style.width = "";
+    track.removeAttribute("aria-valuenow");
+  }
 }
 
-function showError(message) {
-  downloadPanel.style.display = "none";
-  errorPanel.style.display = "block";
-  downloadPanel.style.opacity = 0;
-  errorPanel.style.opacity = 1;
-  if (message) errorText.textContent = message;
+// While a panorama downloads, the buttons are disabled and the size in progress is marked.
+function setBusy(busy, zoom) {
+  for (const b of buttons) {
+    b.disabled = busy;
+    b.classList.toggle("active", busy && Number(b.dataset.zoom) === zoom);
+  }
+}
+
+let activeZoom = null;
+
+function showLoading(zoom, progress) {
+  activeZoom = zoom ?? activeZoom;
+  setBusy(true, activeZoom);
+  setProgress(progress);
+  setStatus(`Downloading size ${activeZoom}… ${Math.round(progress)}%`);
+}
+
+function showEncoding() {
+  setBusy(true, activeZoom);
+  setProgress("busy");
+  setStatus("Preparing the image…");
 }
 
 chrome.runtime.onMessage.addListener((msg) => {
   switch (msg?.type) {
     case "start":
-      preparing.style.opacity = 0;
-      done.style.opacity = 0;
-      setProgress(0);
+      showLoading(msg.zoom, 0);
       break;
     case "progress":
-      setProgress(msg.value);
+      showLoading(null, msg.value);
       break;
+    case "encoding":
     case "preparingDownload":
-      showProgress(false);
-      preparing.style.opacity = 1;
-      done.style.opacity = 0;
+      showEncoding();
       break;
     case "done":
-      preparing.style.opacity = 0;
-      done.style.opacity = 1;
+      setBusy(false);
+      setProgress(null);
+      setStatus(
+        msg.zoom < msg.requested
+          ? `Saved at size ${msg.zoom}, the largest this photo sphere has.`
+          : "Saved to your Downloads folder.",
+        "done"
+      );
+      break;
+    case "busy":
+      // A job already running reports its own progress; this popup just missed its start.
+      setBusy(true, activeZoom);
+      if ($("track").hidden) setStatus("Already downloading a panorama. Wait for it to finish.");
       break;
     case "error":
-      showProgress(false);
-      preparing.style.opacity = 0;
-      showError(msg.message);
+      setBusy(false);
+      setProgress(null);
+      setStatus(msg.message || "Could not download this panorama.", "error");
       break;
   }
   return false;
 });
 
-function prepareDownloadLinks() {
-  const ul = document.getElementById("links");
-  ul.textContent = "";
+// The offscreen document answers if a download is running; nobody answering means none is.
+async function jobStatus() {
+  try {
+    return (await chrome.runtime.sendMessage({ target: "offscreen", type: "status" })) ?? null;
+  } catch {
+    return null;
+  }
+}
 
-  for (let zoom = 1; zoom < 6; zoom++) {
-    const li = document.createElement("li");
-    const a = document.createElement("a");
-    a.className = "button";
-    if (zoom === 1) a.classList.add("left");
-    else if (zoom === 5) a.classList.add("right");
-    else a.classList.add("middle");
-
-    a.textContent = zoom;
-    a.setAttribute("href", "#");
-    a.addEventListener("click", (e) => {
-      e.preventDefault();
-      chrome.runtime.sendMessage({ type: "download", zoom });
+async function init() {
+  buttons = [...document.querySelectorAll(".sizes button")];
+  for (const b of buttons) {
+    b.addEventListener("click", () => {
+      chrome.runtime.sendMessage({ type: "download", zoom: Number(b.dataset.zoom) }).catch(() => {});
     });
-
-    li.appendChild(a);
-    ul.appendChild(li);
   }
 
-  downloadPanel.style.opacity = 1;
-  errorPanel.style.opacity = 0;
-}
-
-async function check() {
-  const { pano } = (await chrome.runtime.sendMessage({ type: "getState" })) ?? {};
-
-  if (pano) {
-    downloadPanel.style.display = "block";
-    errorPanel.style.display = "none";
-    prepareDownloadLinks();
-  } else {
-    showError();
-  }
-}
-
-document.addEventListener("DOMContentLoaded", () => {
   // Inline handlers are not allowed under the MV3 content security policy.
   for (const link of document.querySelectorAll("a.external")) {
     link.addEventListener("click", (e) => {
@@ -100,13 +111,29 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  preparing = document.getElementById("preparing");
-  done = document.getElementById("done");
-  preloader = document.getElementById("preloader");
-  downloadPanel = document.getElementById("downloadPanel");
-  bar = document.getElementById("bar");
-  errorPanel = document.getElementById("errorPanel");
-  errorText = document.getElementById("errorText");
+  const [{ pano } = {}, job] = await Promise.all([
+    chrome.runtime.sendMessage({ type: "getState" }).catch(() => ({})),
+    jobStatus(),
+  ]);
 
-  check();
-});
+  if (!pano) {
+    $("icon").src = "assets/appDisabledIcon.png";
+    $("kind").textContent = "Nothing to download here";
+    $("none").hidden = false;
+    return;
+  }
+
+  $("kind").textContent = pano.kind === "photo-sphere" ? "Photo sphere" : "Street View panorama";
+  $("panel").hidden = false;
+
+  if (job?.busy) {
+    if (job.stage === "encoding") {
+      activeZoom = job.zoom;
+      showEncoding();
+    } else {
+      showLoading(job.zoom, job.progress);
+    }
+  }
+}
+
+document.addEventListener("DOMContentLoaded", init);

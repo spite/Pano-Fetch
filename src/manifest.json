@@ -3,7 +3,8 @@
   "name": "Pano fetch",
   "short_name": "Pano fetch",
   "description": "Street View panorama fetcher.",
-  "version": "2.0",
+  "version": "2.0.1",
+  "homepage_url": "https://spite.github.io/pano-fetch/",
   "icons": {
     "16": "assets/icon16.png",
     "48": "assets/icon48.png",
@@ -29,5 +30,6 @@
     "default_popup": "popup.html",
     "default_title": "Download this Street View panorama"
   },
+  "incognito": "not_allowed",
   "minimum_chrome_version": "116"
 }

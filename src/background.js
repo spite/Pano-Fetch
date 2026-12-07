@@ -18,8 +18,21 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- detecting a panorama in the current tab -------------------------------
 
+// Only Google Maps pages show panoramas: google.<tld>/maps/… or maps.google.<tld>.
+function isMapsURL(url) {
+  try {
+    const { protocol, hostname, pathname } = new URL(url);
+    if (protocol !== "https:") return false;
+    const tld = "(?:com|[a-z]{2}|co\\.[a-z]{2}|com\\.[a-z]{2})";
+    if (new RegExp(`^maps\\.google\\.${tld}$`).test(hostname)) return true;
+    return new RegExp(`^(?:www\\.)?google\\.${tld}$`).test(hostname) && pathname.startsWith("/maps");
+  } catch {
+    return false;
+  }
+}
+
 function readPano(url) {
-  if (!url) return null;
+  if (!url || !isMapsURL(url)) return null;
   try {
     const { id, kind, tileBase } = parsePanoURL(url);
     return { id, kind, tileBase };
@@ -111,6 +124,16 @@ function tellPopup(message) {
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 
+// The popup listens too but never answers, so only the offscreen document's
+// reply counts. No reply means its listener is not installed yet.
+async function sendJob(job) {
+  try {
+    return await chrome.runtime.sendMessage({ target: "offscreen", type: "load", ...job });
+  } catch {
+    return undefined;
+  }
+}
+
 async function startDownload(zoom) {
   const pano = await activePano();
   if (!pano) {
@@ -119,30 +142,49 @@ async function startDownload(zoom) {
   }
 
   await ensureOffscreen();
-  tellPopup({ type: "start" });
 
-  chrome.runtime
-    .sendMessage({ target: "offscreen", type: "load", pano, zoom })
-    .catch(() => {
-      tellPopup({
-        type: "error",
-        message: "Could not start the download. Try again.",
-      });
-    });
+  let reply = await sendJob({ pano, zoom });
+  if (!reply) {
+    await sleep(500);
+    reply = await sendJob({ pano, zoom });
+  }
+
+  if (reply?.busy) {
+    tellPopup({ type: "busy" });
+  } else if (!reply?.accepted) {
+    tellPopup({ type: "error", message: "Could not start the download. Try again." });
+  }
+  // An accepted job reports its own start, progress and result.
 }
 
-async function saveResult({ url, filename }) {
+async function saveResult({ url, filename, zoom, requested }) {
   tellPopup({ type: "preparingDownload" });
   try {
     await chrome.downloads.download({ url, filename });
-    tellPopup({ type: "done" });
+    tellPopup({ type: "done", zoom, requested });
   } catch (e) {
-    tellPopup({ type: "error", message: e.message });
+    console.error(e);
+    tellPopup({ type: "error", message: "Chrome could not save the image." });
+    releaseBlob(url);
   }
-  // The blob is not revoked here. download() resolves when the download starts,
-  // not when it finishes, and revoking a blob URL still being read can abort it.
-  // The offscreen document releases it when the next panorama is loaded.
 }
+
+function releaseBlob(url) {
+  chrome.runtime
+    .sendMessage({ target: "offscreen", type: "release", url })
+    .catch(() => {});
+}
+
+// download() resolves when the download starts, and revoking a blob URL still
+// being read can abort it, so the blob is released once the download ends for
+// good: an interruption the user can resume still needs it.
+chrome.downloads.onChanged.addListener(async ({ id, state }) => {
+  if (state?.current !== "complete" && state?.current !== "interrupted") return;
+  const [item] = await chrome.downloads.search({ id });
+  if (item?.byExtensionId !== chrome.runtime.id || !item.url.startsWith("blob:")) return;
+  if (item.state === "interrupted" && item.canResume) return;
+  releaseBlob(item.url);
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Messages addressed to the offscreen document are not ours to handle.
@@ -154,7 +196,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
 
     case "download":
-      startDownload(message.zoom);
+      startDownload(message.zoom).catch((e) => {
+        console.error(e);
+        tellPopup({ type: "error", message: "Could not start the download. Try again." });
+      });
       return false;
 
     case "offscreenReady":
@@ -166,8 +211,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
   }
 
-  // progress and error are sent by the offscreen document and reach the popup
-  // directly; relaying them here would deliver each one twice.
+  // start, progress, encoding and error are sent by the offscreen document and
+  // reach the popup directly; relaying them here would deliver each one twice.
   return false;
 });
 

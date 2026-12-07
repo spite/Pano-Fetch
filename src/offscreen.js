@@ -15,94 +15,136 @@ function send(message) {
   chrome.runtime.sendMessage(message).catch(() => {});
 }
 
+const TOO_LARGE = "TOO_LARGE";
+
 function friendlyError(e) {
   switch (e?.code) {
     case ErrorCodes.RATE_LIMITED:
-      return "Google is rate limiting tile requests. Wait a few minutes and try again.";
+      return "Google is rate limiting requests. Wait a few minutes and try again.";
     case ErrorCodes.ZERO_RESULTS:
       return "Google has no panorama for this location.";
     case ErrorCodes.INVALID_ZOOM:
-      return "This panorama is not available at that size.";
+      return "This panorama is not available at that size. Try a smaller one.";
+    case ErrorCodes.NETWORK:
+      return "Could not reach Google. Check your connection and try again.";
+    case ErrorCodes.BAD_METADATA:
+    case ErrorCodes.NEEDS_MAPS_URL:
+      return "Google did not describe this panorama. Reload it in Maps.";
     case ErrorCodes.NO_IMAGE:
-      return "A tile failed to download. Try a smaller size.";
+      if (e.status === 403) return "Google refused the image. Reload it in Maps.";
+      if (e.status >= 400 && e.status < 500) return "This size is not available here. Try a smaller one.";
+      return "Part of the image failed to download. Try again.";
+    case TOO_LARGE:
+      return "The image was too large to save. Try a smaller size.";
     default:
-      return e?.message ?? "Could not download this panorama.";
+      return "Could not download this panorama.";
   }
 }
 
 async function load({ id, kind, tileBase }, zoom) {
-  // Photo spheres are served from a different host, and the newer ones only
-  // from a media id carried in the page URL.
+  // Photo spheres are served from a different host, and the newer ones from a
+  // media id carried in the page URL or reported by photometa.
   const isPhotoSphere = kind === "photo-sphere";
   const loader = isPhotoSphere
     ? new GooglePhotoSphereLoader()
     : new GoogleStreetViewLoader();
 
-  loader.onProgress((value) => send({ type: "progress", value }));
+  loader.onProgress((value) => {
+    job.progress = value;
+    send({ type: "progress", value });
+  });
 
-  if (isPhotoSphere) {
-    await loader.load(id, zoom, { tileBase });
-  } else {
+  if (!isPhotoSphere) {
     await loader.load(id, zoom);
+    return { canvas: loader.canvas, zoom };
   }
 
-  return loader.canvas;
+  // Photo spheres often have fewer than five sizes: past the top, use the largest there is.
+  try {
+    await loader.load(id, zoom, { tileBase });
+    return { canvas: loader.canvas, zoom };
+  } catch (e) {
+    if (e?.code !== ErrorCodes.INVALID_ZOOM || !(e.maxZoom < zoom)) throw e;
+    job.zoom = e.maxZoom;
+    job.progress = 0;
+    send({ type: "start", zoom: e.maxZoom });
+    await loader.load(id, e.maxZoom, { tileBase });
+    return { canvas: loader.canvas, zoom: e.maxZoom };
+  }
 }
 
 function toBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      blob ? resolve(blob) : reject(new Error("Could not encode the image."));
+      if (blob) return resolve(blob);
+      const error = new Error("Could not encode the image.");
+      error.code = TOO_LARGE;
+      reject(error);
     }, "image/png");
   });
 }
 
-// The blob URL of the previous panorama. It is released when the next one
-// starts rather than when its download begins: chrome.downloads.download
-// resolves as soon as the download starts, and revoking a blob URL that is
-// still being read can abort it.
-let lastObjectURL = null;
+// Blob URLs handed to chrome.downloads, each kept until its download has ended.
+const objectURLs = new Set();
 
-// A second click while one panorama is still downloading would interleave
-// progress reports and waste requests against a rate-limited endpoint.
-let busy = false;
+function release(url) {
+  if (objectURLs.delete(url)) URL.revokeObjectURL(url);
+}
 
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.target !== "offscreen") return false;
-  if (message.type !== "load") return false;
+// The job in progress, if any. A second click while one panorama is still
+// downloading would interleave progress reports and waste requests against a
+// rate-limited endpoint; a popup opened mid-job asks for it to catch up.
+let job = null;
 
-  if (busy) {
+async function run(pano, zoom) {
+  job = { zoom, stage: "loading", progress: 0 };
+  send({ type: "start", zoom });
+  try {
+    const result = await load(pano, zoom);
+    job.stage = "encoding";
+    send({ type: "encoding" });
+    const blob = await toBlob(result.canvas);
+    const url = URL.createObjectURL(blob);
+    objectURLs.add(url);
+
+    const safeId = String(pano.id).replace(/[^A-Za-z0-9_-]/g, "_");
     send({
-      type: "error",
-      message: "Already downloading a panorama. Wait for it to finish.",
+      type: "result",
+      url,
+      filename: `panorama-${safeId}-${result.zoom}.png`,
+      zoom: result.zoom,
+      requested: zoom,
     });
-    return false;
+  } catch (e) {
+    console.error(e);
+    send({ type: "error", message: friendlyError(e) });
+  } finally {
+    job = null;
   }
+}
 
-  (async () => {
-    busy = true;
-    try {
-      if (lastObjectURL) {
-        URL.revokeObjectURL(lastObjectURL);
-        lastObjectURL = null;
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.target !== "offscreen") return false;
+
+  switch (message.type) {
+    case "load":
+      // Answered at once, so the service worker knows the job was taken.
+      if (job) {
+        sendResponse({ accepted: false, busy: true });
+      } else {
+        sendResponse({ accepted: true });
+        run(message.pano, message.zoom);
       }
+      return false;
 
-      const canvas = await load(message.pano, message.zoom);
-      const blob = await toBlob(canvas);
-      lastObjectURL = URL.createObjectURL(blob);
+    case "status":
+      sendResponse(job ? { busy: true, ...job } : { busy: false });
+      return false;
 
-      send({
-        type: "result",
-        url: lastObjectURL,
-        filename: `panorama-${message.pano.id}-${message.zoom}.png`,
-      });
-    } catch (e) {
-      send({ type: "error", message: friendlyError(e), code: e?.code });
-    } finally {
-      busy = false;
-    }
-  })();
-
+    case "release":
+      release(message.url);
+      return false;
+  }
   return false;
 });
 
