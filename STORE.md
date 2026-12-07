@@ -19,7 +19,34 @@ than the published one.
 
 **Name:** Pano fetch
 
-**Summary (132 max):** Street View panorama fetcher.
+**Summary (132 max):** Save Street View panoramas and photo spheres from Google Maps as one 360° image, up to 16384 × 8192.
+
+The store takes the summary from `description` in `src/manifest.json`; keep the two the same.
+
+**Description:**
+
+```text
+Pano fetch saves the Street View panorama or photo sphere you're looking at in Google Maps as one equirectangular image, the format 360° viewers, 3D and VR tools expect.
+
+HOW IT WORKS
+• Open a panorama or photo sphere in Google Maps. The Pano fetch button lights up.
+• Click it and pick a size, from 1 (1024 × 512) to 5 (16384 × 8192, 134 megapixels).
+• The stitched PNG is saved to your Downloads folder.
+
+SIZES
+Recent Street View imagery goes up to 16384 × 8192, and older panoramas to 13312 × 6656. Photo spheres are whatever size their photographer uploaded. When one has fewer sizes, size 5 saves the largest it has, and the popup tells you which size you got.
+
+PRIVATE BY DESIGN
+Pano fetch reads only the tab's address, and only contacts Google when you pick a size. No accounts, no analytics, nothing stored.
+
+NEW IN 2.0.1
+• A redesigned popup that follows your light or dark theme
+• Reopening the popup mid-download shows its progress
+• Size 5 works on photo spheres with fewer sizes
+• Photo spheres load even from old Google Maps links
+
+Built on PanomNom.js: https://github.com/spite/PanomNom.js
+```
 
 **Category:** Photos
 
