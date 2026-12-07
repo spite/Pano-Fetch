@@ -5,8 +5,8 @@
     python3 store/src/render.py store      # only store/*.png
     python3 store/src/render.py site       # only the landing page's images, from the existing store images
 
-The landing page lives in the spite.github.io repository, next to this one; set SITE to its
-pano-fetch folder if it is elsewhere. Set CHROME to the browser binary if it isn't found.
+The landing page is docs/, served by GitHub Pages; set SITE to write its images elsewhere.
+Set CHROME to the browser binary if it isn't found.
 Works from WSL with Windows Chrome.
 """
 import functools
@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / "store"
-SITE = Path(os.environ.get("SITE") or ROOT.parent / "spite.github.io" / "pano-fetch")
+SITE = Path(os.environ.get("SITE") or ROOT / "docs")
 WSL = shutil.which("wslpath") is not None and Path("/mnt/c").exists()
 CHROME = os.environ.get("CHROME") or (
     "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" if WSL else shutil.which("google-chrome") or "chromium"

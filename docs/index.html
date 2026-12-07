@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pano fetch: download Street View panoramas</title>
+<meta name="description" content="A Chrome extension that downloads the Google Street View panorama or photo sphere you're looking at as one equirectangular image, up to 16384 × 8192.">
+<link rel="icon" href="img/icon-128.png">
+<meta property="og:title" content="Pano fetch">
+<meta property="og:description" content="Download Street View panoramas as one 360° image, up to 16384 × 8192.">
+<meta property="og:image" content="https://spite.github.io/Pano-Fetch/img/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --ink: #0f1114; --ink-2: #181b20; --line: rgba(255, 255, 255, 0.09); --text: #f2efe8; --muted: #a7adb6;
+    --sun: #fbbf24; --sun-2: #fcd34d;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; overflow-x: clip; background: var(--ink); color: var(--text); font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--sun); }
+  code { font: 0.88em ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .wrap { width: min(1120px, 100% - 48px); margin: 0 auto; }
+
+  /* Hero: a live 360° view of a real panorama. */
+  .hero { position: relative; min-height: min(92vh, 760px); display: flex; align-items: center; overflow: hidden;
+          background: #1a1712 url(img/hero-poster.webp) center / cover; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+  .hero canvas.dragging { cursor: grabbing; }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                 background: linear-gradient(90deg, rgba(10, 11, 14, 0.94) 0%, rgba(10, 11, 14, 0.72) 42%, rgba(10, 11, 14, 0.04) 82%),
+                             linear-gradient(0deg, var(--ink) 0%, rgba(15, 17, 20, 0) 25%); }
+  .hero .wrap { position: relative; z-index: 1; padding: 80px 0 110px; pointer-events: none; }
+  .hero .wrap > * { pointer-events: auto; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .brand img { width: 64px; height: 64px; }
+  .brand span { font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }
+  h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.08; letter-spacing: -1.5px; margin: 26px 0 18px; max-width: 13em; text-wrap: balance; }
+  h1 em, h2 em { font-style: normal; color: var(--sun); }
+  .lede { font-size: clamp(18px, 2vw, 21px); color: #ddd8cd; max-width: 33em; margin: 0 0 34px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 12px; font-weight: 600;
+         text-decoration: none; font-size: 17px; transition: transform 0.15s, background 0.15s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: var(--sun); color: #231a02; }
+  .btn.primary:hover { background: var(--sun-2); }
+  .btn.ghost { color: #fff; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(10, 11, 14, 0.35); }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.08); }
+  .btn svg { width: 20px; height: 20px; }
+  .fine { margin-top: 18px; font-size: 14px; color: var(--muted); }
+  .try { position: absolute; right: 24px; bottom: 28px; z-index: 1; font-size: 13px; color: rgba(255, 255, 255, 0.8);
+         background: rgba(10, 11, 14, 0.55); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; backdrop-filter: blur(6px); }
+
+  section { padding: 96px 0; }
+  section + section { border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.8px; line-height: 1.15; margin: 0 0 14px; }
+  .intro { color: var(--muted); font-size: 19px; max-width: 40em; margin: 0 0 44px; }
+
+  /* Steps */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+  .step { background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 40px; height: 40px;
+                  border-radius: 50%; background: rgba(251, 191, 36, 0.15); color: var(--sun); font-weight: 700; margin-bottom: 16px; }
+  .step h3 { margin: 0 0 8px; font-size: 20px; }
+  .step p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* Screenshots */
+  .gallery { --edge: max(24px, calc((100vw - 1120px) / 2)); display: grid; grid-auto-flow: column; grid-auto-columns: min(860px, 86vw);
+             gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--edge);
+             padding: 4px var(--edge) 24px; margin-inline: calc(50% - 50vw); scrollbar-color: #3a3428 transparent; }
+  .gallery img { width: 100%; height: auto; display: block; border-radius: 14px; scroll-snap-align: start;
+                 border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+
+  /* What you get: the flat image, with the hero's view marked on it. */
+  .flat { position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+  .flat img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+  .flat i { position: absolute; border: 2px solid var(--sun); border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); pointer-events: none; }
+  .flat-cap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .flat-cap b { color: var(--sun); font-weight: 600; }
+  .uses { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 28px; margin-top: 40px; padding: 0; list-style: none; }
+  .uses li { padding-left: 28px; position: relative; color: #cfcac0; }
+  .uses li::before { content: ""; position: absolute; left: 4px; top: 0.62em; width: 10px; height: 10px; border-radius: 3px; background: var(--sun); }
+  .uses b { color: var(--text); }
+
+  /* Sizes */
+  .cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: start; }
+  .cols p { color: #cfcac0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  th { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+  td { color: #cfcac0; }
+  td:first-child { color: var(--sun); font-weight: 700; width: 3em; }
+  td + td, th + th { padding-left: 16px; }
+  .note { font-size: 14px; color: var(--muted); margin-top: 14px; }
+
+  /* Features */
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .feature { background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .feature .ico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
+                  background: rgba(251, 191, 36, 0.14); color: var(--sun); }
+  .feature .ico svg { width: 24px; height: 24px; }
+  .feature h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.2px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* FAQ */
+  details { border-bottom: 1px solid var(--line); padding: 4px 0; }
+  summary { cursor: pointer; list-style: none; padding: 16px 32px 16px 0; font-size: 19px; font-weight: 600; position: relative; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; position: absolute; right: 4px; top: 12px; font-size: 24px; color: var(--sun); font-weight: 400; }
+  details[open] summary::after { content: "–"; }
+  details p { margin: 0 0 18px; color: #cfcac0; max-width: 46em; }
+
+  .final { text-align: center; }
+  .final .cta { justify-content: center; }
+  .final img { width: 80px; height: 80px; margin-bottom: 20px; }
+  footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 22px; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 860px) {
+    .cols, .steps { grid-template-columns: 1fr; gap: 28px; }
+    .hero::after { background: linear-gradient(0deg, var(--ink) 0%, rgba(10, 11, 14, 0.8) 40%, rgba(10, 11, 14, 0.5) 100%); }
+    .try { display: none; }
+    section { padding: 72px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="hero" aria-label="A 360° view inside the Sagrada Família. Drag to look around."></canvas>
+  <div class="wrap">
+    <div class="brand"><img src="img/icon-128.png" alt=""><span>Pano fetch</span></div>
+    <h1>Take the whole view <em>with you.</em></h1>
+    <p class="lede">A Chrome extension that downloads the Street View panorama or photo sphere you're looking at in Google Maps, stitched into one 360° image up to 16384 × 8192.</p>
+    <div class="cta">
+      <a class="btn primary store" href="https://chromewebstore.google.com/detail/pano-fetch/ggmfokbjchlhboclfngkneflhkopebbh">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42L11 13.6V4a1 1 0 0 1 1-1Zm-8 15a1 1 0 0 1 1 1v1h14v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg>
+        Add to Chrome</a>
+      <a class="btn ghost" href="#get">See what you get</a>
+    </div>
+    <p class="fine">Free · No tracking · Chrome 116 or later</p>
+  </div>
+  <div class="try">Drag to look around · Sagrada Família · Imagery © Google</div>
+</header>
+
+<main>
+  <section id="how">
+    <div class="wrap">
+      <h2>Three clicks, <em>one panorama</em></h2>
+      <p class="intro">No accounts and nothing to set up. It works from the Google Maps tab you already have open.</p>
+      <div class="steps">
+        <div class="step"><h3>Open a panorama</h3><p>Go into Street View in <a href="https://www.google.com/maps">Google Maps</a>, or open a photo sphere. The Pano fetch button lights up.</p></div>
+        <div class="step"><h3>Pick a size</h3><p>Click the button and choose a size from 1 to 5. Size 5 is the full resolution Google serves.</p></div>
+        <div class="step"><h3>Get one image</h3><p>The tiles are downloaded and stitched in your browser, and the PNG lands in your Downloads folder.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots">
+    <div class="wrap">
+      <h2>See it <em>in action</em></h2>
+      <div class="gallery">
+        <img src="img/screenshot-1.webp" width="1280" height="800" alt="The Pano fetch popup open over the Sydney Opera House in Street View, with size 4 picked and the download done">
+        <img src="img/screenshot-2.webp" width="1280" height="800" loading="lazy" alt="The downloaded equirectangular image of Central Park opened in a Chrome tab, with the download in Chrome's downloads bubble">
+        <img src="img/screenshot-3.webp" width="1280" height="800" loading="lazy" alt="The same detail of the Eiffel Tower panorama at each of the five sizes, from blocky at size 1 to sharp at size 5">
+        <img src="img/screenshot-4.webp" width="1280" height="800" loading="lazy" alt="Feature overview: Street View and photo spheres, up to 16384 by 8192, stitched in your browser, one PNG, private, free">
+      </div>
+    </div>
+  </section>
+
+  <section id="get">
+    <div class="wrap">
+      <h2>What you get: <em>every direction, flattened</em></h2>
+      <p class="intro">The view at the top of this page is this image, wrapped around you. It's equirectangular: twice as wide as it's tall, with left to right covering the full 360° and top to bottom running from straight up to straight down.</p>
+      <div class="flat">
+        <img id="flat" src="img/hero.webp" width="3328" height="1664" loading="lazy" alt="The Sagrada Família panorama as one flat equirectangular image">
+        <i id="frame-a" hidden></i><i id="frame-b" hidden></i>
+      </div>
+      <div class="flat-cap"><span><b>Yellow frame:</b> what the view at the top of the page is showing right now.</span><span>Sagrada Família, Barcelona · Imagery © Google</span></div>
+      <ul class="uses">
+        <li><b>360° viewers and VR</b>: most of them open this format as it is.</li>
+        <li><b>3D</b>: use it as an environment map or skybox in Blender, three.js or Unity.</li>
+        <li><b>Reference</b>: keep a place, all of it, at the resolution Google has.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="sizes">
+    <div class="wrap cols">
+      <div>
+        <h2>Five sizes, <em>up to 134 megapixels</em></h2>
+        <p>Each size doubles the one before it. Start small to check you've got the right place, then fetch it at full size.</p>
+        <p>Recent Street View imagery goes all the way to 16384 × 8192, and older panoramas a little less. Photo spheres are whatever size their photographer uploaded, and many have only four sizes: for those, size 5 saves the largest there is, and the popup tells you which size you got.</p>
+      </div>
+      <div>
+        <table>
+          <thead><tr><th>Size</th><th>Recent Street View</th><th>Older Street View</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>1024 × 512</td><td>832 × 416</td></tr>
+            <tr><td>2</td><td>2048 × 1024</td><td>1664 × 832</td></tr>
+            <tr><td>3</td><td>4096 × 2048</td><td>3328 × 1664</td></tr>
+            <tr><td>4</td><td>8192 × 4096</td><td>6656 × 3328</td></tr>
+            <tr><td>5</td><td>16384 × 8192</td><td>13312 × 6656</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Size 5 makes a large PNG. Give it a moment to stitch and save.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Small, quiet, <em>and private</em></h2>
+      <p class="intro">Pano fetch does one thing. It has no servers of its own and keeps nothing about you.</p>
+      <div class="features">
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg></div>
+          <h3>Street View and photo spheres</h3><p>Official Street View imagery and the photo spheres people share on Google Maps, old and new.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/><path d="M9 4v16M15 4v16"/></svg></div>
+          <h3>Stitched in your browser</h3><p>Tiles come straight from Google and are put together on your computer. Nothing passes through anyone else.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <h3>Private by design</h3><p>It reads the tab's address to find the panorama, and only talks to Google when you pick a size. No analytics, no accounts. <a href="privacy.html">Privacy policy</a>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Questions</h2>
+      <details><summary>Where's the button?</summary>
+        <p>Chrome tucks new extensions into the puzzle-piece menu. Open it and pin Pano fetch to keep it in the toolbar. Its icon is grey on pages without a panorama and lights up when a Street View panorama or photo sphere is open.</p></details>
+      <details><summary>It says it couldn't find a panorama.</summary>
+        <p>Pano fetch finds the panorama from the page address. Make sure you're inside Street View or a photo sphere, not just looking at the map. If the address doesn't match what you're seeing, reload the page in Google Maps.</p></details>
+      <details><summary>Why did size 5 of a photo sphere save size 4?</summary>
+        <p>Photo spheres come in as many sizes as their photographer's upload allows, and many have only four. Size 5 saves the largest one there is, and the popup says which size it saved.</p></details>
+      <details><summary>Downloads started failing after a few big ones.</summary>
+        <p>Google limits how quickly its image tiles can be downloaded. Wait a few minutes and try again.</p></details>
+      <details><summary>Can I use the images anywhere?</summary>
+        <p>The imagery belongs to Google and to the people who took the photo spheres. Check <a href="https://about.google/brand-resource-center/products-and-services/geo-guidelines/">Google's guidelines</a> before publishing it.</p></details>
+      <details><summary>Does it work in Edge, Brave or other Chromium browsers?</summary>
+        <p>It's built for Chrome 116 and later. Other Chromium browsers that install extensions from the Chrome Web Store generally work too, but they aren't tested.</p></details>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <img src="img/icon-128.png" alt="">
+      <h2>Keep the places <em>you love</em></h2>
+      <p class="intro" style="margin: 0 auto 32px">Free, and private.</p>
+      <div class="cta"><a class="btn primary store" href="https://chromewebstore.google.com/detail/pano-fetch/ggmfokbjchlhboclfngkneflhkopebbh">Add to Chrome</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Pano fetch by <a href="https://www.clicktorelease.com">Jaume Sanchez</a> · <a href="https://twitter.com/thespite">@thespite</a></span>
+    <nav><a href="https://github.com/spite/PanomNom.js">Built on PanomNom.js</a><a href="privacy.html">Privacy</a></nav>
+  </div>
+</footer>
+
+<script src="pano.js"></script>
+<script>
+const hero = document.getElementById("hero");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const view = { yaw: -100, pitch: 12, fov: 90 };
+const flat = document.getElementById("flat");
+const frames = [document.getElementById("frame-a"), document.getElementById("frame-b")];
+
+// Marks the hero's view on the flat image; the frame is split in two where it crosses the seam.
+function markFrame() {
+  const aspect = hero.clientWidth / Math.max(1, hero.clientHeight);
+  const vfov = view.fov;
+  const hfov = Math.min(360, (2 * Math.atan(Math.tan((vfov * Math.PI) / 360) * aspect) * 180) / Math.PI);
+  const w = hfov / 360, h = Math.min(1, vfov / 180);
+  const left = ((((view.yaw / 360 + 0.5 - w / 2) % 1) + 1) % 1);
+  const top = Math.max(0, Math.min(1 - h, 0.5 - view.pitch / 180 - h / 2));
+  const place = (el, l, width) => {
+    el.hidden = width <= 0;
+    Object.assign(el.style, { left: `${l * 100}%`, width: `${width * 100}%`, top: `${top * 100}%`, height: `${h * 100}%` });
+  };
+  place(frames[0], left, Math.min(w, 1 - left));
+  place(frames[1], 0, left + w - 1);
+}
+
+const image = new Image();
+image.src = "img/hero.webp";
+image.addEventListener("load", () => {
+  const draw = createPanoView(hero, image, { scale: Math.min(devicePixelRatio, 1.5) });
+  if (!draw) return;
+
+  let visible = true, dirty = true, drag = null, idle = 0;
+  new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    dirty = true;
+  }).observe(hero);
+  addEventListener("resize", () => (dirty = true));
+
+  hero.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
+    hero.setPointerCapture(e.pointerId);
+    hero.classList.add("dragging");
+  });
+  hero.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const degPerPx = view.fov / hero.clientHeight;
+    view.yaw = drag.yaw - (e.clientX - drag.x) * degPerPx;
+    view.pitch = Math.max(-80, Math.min(80, drag.pitch + (e.clientY - drag.y) * degPerPx));
+    dirty = true;
+  });
+  const release = () => {
+    drag = null;
+    idle = performance.now();
+    hero.classList.remove("dragging");
+  };
+  hero.addEventListener("pointerup", release);
+  hero.addEventListener("pointercancel", release);
+
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(100, now - last);
+    last = now;
+    // Turns slowly on its own, and waits a few seconds after a drag before carrying on.
+    if (!still && !drag && now - idle > 3000) {
+      view.yaw += dt * 0.004;
+      dirty = true;
+    }
+    // The frame on the flat image keeps up even while the hero is scrolled away.
+    if (dirty && !document.hidden) {
+      markFrame();
+      if (visible) {
+        draw(view);
+        dirty = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}, { once: true });
+</script>
+</body>
+</html>

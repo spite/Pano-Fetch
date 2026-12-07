@@ -29,7 +29,7 @@ than the published one.
 
 **Marquee promo tile:** `store/promo-marquee-1400x560.png`
 
-**Homepage URL:** https://spite.github.io/pano-fetch/
+**Homepage URL:** https://spite.github.io/Pano-Fetch/
 
 All of these images are rendered from `store/src/assets.html`, using real
 panoramas in `store/src/img`:
@@ -39,7 +39,7 @@ python3 store/src/render.py
 ```
 
 The same run copies the screenshots, the hero panorama and the viewer to the
-landing page in the spite.github.io repository (`SITE` overrides where).
+landing page in `docs/` (`SITE` overrides where).
 
 ---
 
@@ -110,12 +110,11 @@ is never transmitted or stored off-device, so it is not collected data.
 
 **Privacy policy URL:**
 
-> https://spite.github.io/pano-fetch/privacy.html
+> https://spite.github.io/Pano-Fetch/privacy.html
 
-[PRIVACY.md](PRIVACY.md) is the source text; the published page lives in the
-spite.github.io repository, because this one is private and Pages will not serve
-it. Keep the two in step, and keep the URL reachable for as long as the
-extension is listed — a dead policy link is grounds for removal.
+[PRIVACY.md](PRIVACY.md) is the source text; the published page is
+`docs/privacy.html`, served by GitHub Pages with the landing page. Keep the two in
+step, and keep the URL reachable for as long as the extension is listed — a dead policy link is grounds for removal.
 
 ---
 

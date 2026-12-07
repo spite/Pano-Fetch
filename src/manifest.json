@@ -4,7 +4,7 @@
   "short_name": "Pano fetch",
   "description": "Street View panorama fetcher.",
   "version": "2.0.1",
-  "homepage_url": "https://spite.github.io/pano-fetch/",
+  "homepage_url": "https://spite.github.io/Pano-Fetch/",
   "icons": {
     "16": "assets/icon16.png",
     "48": "assets/icon48.png",
