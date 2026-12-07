@@ -23,9 +23,23 @@ than the published one.
 
 **Category:** Photos
 
-**Screenshots:** `about/snapshot1.jpg`, `about/snapshot2.jpg` (640x400, an
-accepted size). They still show the current popup, though the surrounding
-browser chrome is from an older Chrome.
+**Screenshots:** `store/screenshot-1.png` to `store/screenshot-4.png` (1280x800).
+
+**Small promo tile:** `store/promo-small-440x280.png`
+
+**Marquee promo tile:** `store/promo-marquee-1400x560.png`
+
+**Homepage URL:** https://spite.github.io/pano-fetch/
+
+All of these images are rendered from `store/src/assets.html`, using real
+panoramas in `store/src/img`:
+
+```bash
+python3 store/src/render.py
+```
+
+The same run copies the screenshots, the hero panorama and the viewer to the
+landing page in the spite.github.io repository (`SITE` overrides where).
 
 ---
 

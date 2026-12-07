@@ -1,0 +1,302 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Pano fetch store assets</title>
+<script src="pano.js"></script>
+<style>
+  :root {
+    --ink: #0f1114; --ink-2: #181b20; --sun: #fbbf24; --sun-2: #fcd34d; --muted: #a7adb6;
+    --ui-line: #e2e6ea; --ui-muted: #5f6b76;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow: hidden; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: #fff; background: var(--ink); }
+  .stage { position: relative; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #2a2418 0%, var(--ink) 62%); }
+
+  /* Screenshot layout: caption on top, window below. */
+  .shot { width: 1280px; height: 800px; padding: 44px 72px 0; }
+  .caption { text-align: center; margin-bottom: 30px; }
+  .caption h1 { margin: 0; font-size: 38px; font-weight: 700; letter-spacing: -0.5px; }
+  .caption p { margin: 8px 0 0; font-size: 19px; color: var(--muted); }
+  .caption em { font-style: normal; color: var(--sun); }
+
+  /* Browser window. */
+  .win { position: relative; margin: 0 auto; width: 1136px; height: 610px; background: #fff; color: #1c1e21;
+         border-radius: 12px 12px 0 0; overflow: hidden; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); }
+  .tabs { height: 38px; background: #dee1e6; display: flex; align-items: flex-end; padding: 0 12px; gap: 6px; }
+  .dots { display: flex; gap: 7px; align-self: center; margin-right: 10px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: #b9bec4; }
+  .tab { height: 31px; width: 250px; background: #fff; border-radius: 9px 9px 0 0; display: flex; align-items: center;
+         gap: 8px; padding: 0 12px; font-size: 12.5px; color: #1f1f1f; white-space: nowrap; overflow: hidden; }
+  .tab i { width: 14px; height: 14px; border-radius: 3px; background: #9aa0a6; flex: none; }
+  .bar { height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #fff;
+         border-bottom: 1px solid var(--ui-line); }
+  .nav { display: flex; gap: 16px; color: #5f6368; font-size: 16px; padding: 0 4px; }
+  .url { flex: 1; height: 32px; border-radius: 16px; background: #f1f3f4; display: flex; align-items: center;
+         padding: 0 16px; font-size: 13.5px; color: var(--ui-muted); white-space: nowrap; overflow: hidden; }
+  .url b { color: #1c1e21; font-weight: 400; }
+  .ext { position: relative; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
+  .ext.on { background: #e3e6e9; }
+  .ext img { width: 20px; height: 20px; }
+  .page { position: absolute; inset: 82px 0 0; background: #000; }
+  .page canvas { display: block; width: 100%; height: 100%; }
+  .attrib { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: rgba(255, 255, 255, 0.85);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+
+  /* The extension's real popup.html, mounted in a shadow root and shown at 1.5x. */
+  .popup { position: absolute; right: 14px; top: 80px; border-radius: 8px; overflow: hidden; transform: scale(1.5); transform-origin: top right;
+           box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.08); }
+
+  /* Chrome downloads bubble. */
+  .downloads { position: absolute; right: 14px; top: 86px; width: 400px; background: #fff; color: #1f1f1f; border-radius: 10px;
+               padding: 10px 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+  .downloads h3 { margin: 2px 18px 10px; font-size: 15px; font-weight: 600; }
+  .dl { display: flex; gap: 14px; align-items: center; padding: 8px 18px; }
+  .dl canvas { width: 72px; height: 36px; border-radius: 4px; display: block; }
+  .dl b { display: block; font-size: 13.5px; font-weight: 500; }
+  .dl span { font-size: 12.5px; color: var(--ui-muted); }
+
+  /* Image opened in a tab, the way Chrome shows it. */
+  .viewer { position: absolute; inset: 82px 0 0; background: #0e0e0e; display: grid; place-items: center; }
+  .viewer img { width: 1000px; height: 500px; display: block; box-shadow: 0 0 0 1px #333; }
+
+  /* Sizes. */
+  .sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; width: 1136px; margin: 8px auto 0; }
+  .size { background: var(--ink-2); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 14px; overflow: hidden; }
+  .size canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
+  .size div { padding: 14px 16px 16px; }
+  .size b { display: block; font-size: 22px; font-weight: 700; }
+  .size b span { color: var(--sun); }
+  .size small { font-size: 15px; color: var(--muted); }
+  .whole { width: 1136px; margin: 26px auto 0; display: grid; grid-template-columns: 380px 1fr; gap: 28px; align-items: center; }
+  .whole .thumb { position: relative; }
+  .whole .thumb img { width: 380px; display: block; border-radius: 8px; }
+  .whole .thumb i { position: absolute; border: 2px solid var(--sun); border-radius: 2px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.0); }
+  .whole p { margin: 0; font-size: 18px; color: var(--muted); line-height: 1.55; }
+  .whole p b { color: #fff; font-weight: 600; }
+
+  /* Feature grid. */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; width: 1136px; margin: 34px auto 0; }
+  .card { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 14px; padding: 26px; height: 242px; }
+  .card .ico { width: 46px; height: 46px; border-radius: 11px; background: rgba(251, 191, 36, 0.15); display: grid; place-items: center;
+               color: var(--sun); margin-bottom: 18px; }
+  .card .ico svg { width: 24px; height: 24px; }
+  .card h3 { margin: 0 0 8px; font-size: 21px; font-weight: 600; }
+  .card p { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--muted); }
+
+  /* Promo tiles. */
+  .promo { display: flex; align-items: center; }
+  .promo > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .promo .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 11, 14, 0.93) 0%, rgba(10, 11, 14, 0.74) 42%, rgba(10, 11, 14, 0) 78%); }
+  .promo .text { position: relative; }
+  .brand { display: flex; align-items: center; }
+  .brand img { display: block; }
+  .brand b { font-weight: 700; letter-spacing: -0.5px; }
+  .tag { color: #ece7dc; }
+  .tag em { font-style: normal; color: var(--sun); }
+  .chips { display: flex; gap: 10px; flex-wrap: wrap; }
+  .chips span { border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 999px; padding: 5px 14px; font-size: 16px; color: #f2efe8;
+                background: rgba(10, 11, 14, 0.45); }
+
+  .small { width: 440px; height: 280px; padding: 0 28px; }
+  .small .brand img { width: 52px; height: 52px; margin-right: 12px; }
+  .small .brand b { font-size: 30px; }
+  .small .tag { font-size: 19px; margin-top: 14px; line-height: 1.35; }
+
+  .marquee { width: 1400px; height: 560px; padding: 0 96px; }
+  .marquee .brand img { width: 92px; height: 92px; margin-right: 22px; }
+  .marquee .brand b { font-size: 60px; }
+  .marquee .tag { font-size: 32px; margin: 22px 0 30px; line-height: 1.3; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const ICON = "../../src/assets/icon48.png";
+const MARK = "../../src/assets/icon128.png";
+
+// Where each panorama is worth looking.
+const PANOS = {
+  sydney: { src: "img/sydney.jpg", id: "2goFknGi9X7-XBWq1tHkBw", place: "Sydney Opera House", at: "-33.858024,151.214494", view: { yaw: -62, pitch: 6, fov: 80 } },
+  centralpark: { src: "img/centralpark.jpg", id: "3toTZ-zA0QH6HRfvol1QPA", place: "Central Park", at: "40.790883,-73.963647", view: { yaw: 25, pitch: 8, fov: 85 } },
+  sagrada: { src: "img/sagrada.jpg", view: { yaw: -100, pitch: 14, fov: 90 } },
+  eiffel: { src: "img/eiffel.jpg" },
+};
+
+const load = (src) => new Promise((resolve, reject) => {
+  const img = new Image();
+  img.onload = () => resolve(img);
+  img.onerror = () => reject(new Error(`could not load ${src}`));
+  img.src = src;
+});
+
+function windowChrome(tabTitle, url, { active = false } = {}) {
+  return `
+    <div class="tabs"><div class="dots"><i></i><i></i><i></i></div><div class="tab"><i></i>${tabTitle}</div></div>
+    <div class="bar">
+      <div class="nav">&#8592; &#8594; &#8635;</div>
+      <div class="url">${url}</div>
+      <div class="ext ${active ? "on" : ""}"><img src="${ICON}" alt=""></div>
+    </div>`;
+}
+
+// Mounts the extension's popup.html as it looks mid-download, in light mode.
+async function mountPopup(host, { kind, zoom, progress }) {
+  const doc = new DOMParser().parseFromString(await (await fetch("../../src/popup.html")).text(), "text/html");
+  const css = [...doc.querySelectorAll("style")].map((s) => s.textContent).join("\n")
+    .replace(/@media \(prefers-color-scheme: dark\)\s*\{[^{}]*\{[^{}]*\}\s*\}/g, "")
+    .replace(/\bbody\b/g, ".popup-body").replace(/:root\b/g, ".popup-body");
+  const root = host.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>${css}</style><div class="popup-body">${doc.body.innerHTML.replaceAll('src="assets/', 'src="../../src/assets/')}</div>`;
+  const $ = (id) => root.getElementById(id);
+  $("kind").textContent = kind;
+  $("panel").hidden = false;
+  for (const b of root.querySelectorAll(".sizes button")) {
+    b.disabled = true;
+    b.classList.toggle("active", Number(b.dataset.zoom) === zoom);
+  }
+  $("track").hidden = false;
+  $("bar").style.transition = "none";
+  $("bar").style.width = `${progress}%`;
+  $("status").textContent = `Downloading size ${zoom}… ${progress}%`;
+}
+
+function mapsURL(p) {
+  return `<b>google.com</b>/maps/@${p.at},3a,75y,${Math.round(p.view.yaw + 180)}h,90t/data=!3m4!1e1!3m2!1s${p.id}!2e0`;
+}
+
+const SHOTS = {
+  // The popup over a panorama in Maps.
+  async shot1() {
+    const p = PANOS.sydney;
+    const img = await load(p.src);
+    root.innerHTML = `
+      <div class="stage shot">
+        <div class="caption"><h1>Save any Street View panorama, <em>in one click</em></h1>
+          <p>Open a panorama in Google Maps, click the button, pick a size.</p></div>
+        <div class="win">
+          ${windowChrome(`${p.place} - Google Maps`, mapsURL(p), { active: true })}
+          <div class="page"><canvas></canvas><span class="attrib">Imagery &copy; Google</span></div>
+          <div class="popup"></div>
+        </div>
+      </div>`;
+    createPanoView(root.querySelector(".page canvas"), img, { preserve: true })(p.view);
+    await mountPopup(root.querySelector(".popup"), { kind: "Street View panorama", zoom: 4, progress: 64 });
+  },
+
+  // The result: one equirectangular image.
+  async shot2() {
+    const p = PANOS.centralpark;
+    const img = await load(p.src);
+    const name = `panorama-${p.id}-4.png`;
+    root.innerHTML = `
+      <div class="stage shot">
+        <div class="caption"><h1>The whole view, <em>in one image</em></h1>
+          <p>Every direction stitched into a single equirectangular PNG, ready for 360&deg; viewers and 3D.</p></div>
+        <div class="win">
+          ${windowChrome(`${name} (8192&times;4096)`, `<b>file:///</b>C:/Users/you/Downloads/${name}`, { active: true })}
+          <div class="viewer"><img src="${p.src}" alt=""></div>
+          <div class="downloads"><h3>Recent download history</h3>
+            <div class="dl"><canvas width="144" height="72"></canvas><div><b>${name}</b><span>PNG image &middot; 8192 &times; 4096</span></div></div>
+          </div>
+        </div>
+      </div>`;
+    root.querySelector(".dl canvas").getContext("2d").drawImage(img, 0, 0, 144, 72);
+  },
+
+  // Five sizes: the same detail at each one.
+  async shot3() {
+    const detail = await load("img/eiffel-detail.jpg");
+    const widths = [1024, 2048, 4096, 8192, 16384];
+    const cards = widths.map((w, i) => `<div class="size"><canvas width="360" height="360"></canvas>
+      <div><b><span>${i + 1}</span> &nbsp;${w.toLocaleString("en")} &times; ${(w / 2).toLocaleString("en")}</b><small>${["0.5", "2", "8", "34", "134"][i]} megapixels</small></div></div>`).join("");
+    root.innerHTML = `
+      <div class="stage shot">
+        <div class="caption"><h1>Five sizes, <em>up to 16384 &times; 8192</em></h1>
+          <p>The same detail of the Eiffel Tower panorama at each size.</p></div>
+        <div class="sizes">${cards}</div>
+        <div class="whole">
+          <div class="thumb"><img src="${PANOS.eiffel.src}" alt=""><i></i></div>
+          <p>Size 5 is the full resolution Google serves for recent Street View imagery: <b>134 million pixels</b> of a single place. Older panoramas and most photo spheres top out lower, and for those size 5 saves the largest there is.</p>
+        </div>
+      </div>`;
+    // eiffel-detail.jpg is at full resolution; each smaller size has half the pixels across.
+    const crop = { x: 180, y: 110, s: 280 };
+    root.querySelectorAll(".size canvas").forEach((c, i) => {
+      const k = 2 ** (4 - i);
+      const small = document.createElement("canvas");
+      small.width = small.height = Math.max(1, Math.round(crop.s / k));
+      const sc = small.getContext("2d");
+      sc.imageSmoothingQuality = "high";
+      sc.drawImage(detail, crop.x, crop.y, crop.s, crop.s, 0, 0, small.width, small.height);
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(small, 0, 0, c.width, c.height);
+    });
+    // Where the detail sits in the whole panorama: eiffel-detail.jpg starts at full-resolution pixel (3892, 3540).
+    const frame = root.querySelector(".whole i");
+    const s = 380 / 16384, cx = (3892 + crop.x + crop.s / 2) * s, cy = (3540 + crop.y + crop.s / 2) * s;
+    Object.assign(frame.style, { left: `${cx - 7}px`, top: `${cy - 7}px`, width: "14px", height: "14px" });
+  },
+
+  // What it does, at a glance.
+  async shot4() {
+    const ico = (d) => `<div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg></div>`;
+    const cards = [
+      [ico('<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>'), "Street View and photo spheres", "Official Street View imagery and the photo spheres people share on Google Maps."],
+      [ico('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h4M7 14h7"/>'), "Up to 16384 &times; 8192", "Five sizes, from a quick 1024-pixel preview to the full resolution Google serves."],
+      [ico('<path d="M4 7h16M4 12h16M4 17h16"/><path d="M9 4v16M15 4v16"/>'), "Stitched in your browser", "Tiles are downloaded straight from Google and put together on your computer."],
+      [ico('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>'), "One PNG, ready to use", "An equirectangular image for 360&deg; viewers, VR, Blender, three.js or any 3D tool."],
+      [ico('<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'), "Private", "No accounts, no analytics, no servers of its own. It only talks to Google when you click."],
+      [ico('<path d="M20 6 9 17l-5-5"/>'), "Free and simple", "One button in the toolbar. Nothing to set up."],
+    ].map(([i, h, p]) => `<div class="card">${i}<h3>${h}</h3><p>${p}</p></div>`).join("");
+    root.innerHTML = `
+      <div class="stage shot">
+        <div class="caption"><h1>Panoramas, <em>without the fuss</em></h1>
+          <p>Everything Pano fetch does, at a glance.</p></div>
+        <div class="grid">${cards}</div>
+      </div>`;
+  },
+
+  // The landing page's hero before WebGL starts, and where it can't.
+  async poster() {
+    const p = PANOS.sagrada;
+    const img = await load(p.src);
+    root.innerHTML = `<div class="stage" style="width:100vw;height:100vh"><canvas style="display:block;width:100%;height:100%"></canvas></div>`;
+    createPanoView(root.querySelector("canvas"), img, { preserve: true })({ yaw: -100, pitch: 12, fov: 90 });
+  },
+
+  async small() {
+    await promo("small", "Download Street View panoramas<br>as <em>one 360&deg; image</em>.", false);
+  },
+
+  async marquee() {
+    await promo("marquee", "Download Street View panoramas<br>as <em>one 360&deg; image</em>.", true);
+  },
+};
+
+async function promo(cls, tag, chips) {
+  const p = PANOS.sagrada;
+  const img = await load(p.src);
+  root.innerHTML = `
+    <div class="stage promo ${cls}">
+      <canvas></canvas><div class="shade"></div>
+      <div class="text">
+        <div class="brand"><img src="${MARK}" alt=""><b>Pano fetch</b></div>
+        <div class="tag">${tag}</div>
+        ${chips ? `<div class="chips"><span>Up to 16384 &times; 8192</span><span>Street View &amp; photo spheres</span><span>Private</span></div>` : ""}
+      </div>
+    </div>`;
+  createPanoView(root.querySelector(".promo > canvas"), img, { preserve: true })({ ...p.view, yaw: p.view.yaw - (cls === "small" ? 30 : 45) });
+}
+
+const root = document.getElementById("root");
+const view = new URLSearchParams(location.search).get("view") || "shot1";
+SHOTS[view]().then(
+  () => (document.title = "ready"),
+  (e) => { document.title = "error"; console.error(e); root.textContent = String(e); }
+);
+</script>
+</body>
+</html>
